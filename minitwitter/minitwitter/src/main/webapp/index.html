@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MiniTwitter — Vanilla JS</title>
+  <link rel="stylesheet" href="resources/css/styles.css">
+</head>
+<body>
+
+  <header>
+    <div class="container">
+      <h1>Mini<span>Twitter</span></h1>
+      <span id="post-count" class="post-count"></span>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- Formulario de creación — ya implementado en vanilla.js -->
+    <div class="create-form">
+      <h2>Nuevo post</h2>
+      <input type="text" id="new-title" placeholder="Título del post...">
+      <textarea id="new-body" placeholder="¿Qué estás pensando?"></textarea>
+      <button class="btn btn-primary" id="btn-create">Publicar</button>
+    </div>
+
+    <!--
+      Contenedor de posts.
+      TODO 1: implementar renderAllPosts() en vanilla.js para pintarlos aquí.
+      TODO 2: implementar handleSave()   para guardar la edición (actualización manual del DOM).
+      TODO 3: implementar handleCancelEdit() para descartar cambios.
+    -->
+    <div id="posts-container"></div>
+
+  </main>
+
+  <script src="resources/js/api.js"></script>
+  <script src="resources/js/vanilla.js"></script>
+</body>
+</html>

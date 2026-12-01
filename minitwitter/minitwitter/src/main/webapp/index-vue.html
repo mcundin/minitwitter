@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="es">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>MiniTwitter — Vue 3</title>
+        <link rel="stylesheet" href="resources/css/styles.css">
+    </head>
+    <body>
+
+        <header>
+            <div class="container">
+                <h1>Mini<span>Twitter</span></h1>
+                <span class="badge-vue">Vue 3</span>
+            </div>
+        </header>
+
+        <div id="app">
+            <main class="container">
+
+                <!-- Barra de búsqueda — ya implementada.
+                     v-model enlaza el input con `search`; el contador usa filteredPosts,
+                     que implementarás en el script. -->
+                <div class="search-bar">
+                    <span>🔍</span>
+                    <input v-model="search" type="text" placeholder="Buscar por título...">
+                    <span class="search-count" v-if="posts.length > 0">
+                        {{ filteredPosts.length }} / {{ posts.length }}
+                    </span>
+                </div>
+
+                <!--
+                  Formulario de creación — ya implementado.
+          
+                  Conceptos Vue que aparecen aquí:
+                    v-model  → enlaza el <input> con una variable en ambas direcciones
+                    @click   → equivale a addEventListener('click', ...)
+                    :disabled → enlaza un atributo HTML a una expresión JS (los : son la clave)
+                    {{ }}    → imprime el valor de una variable reactiva en el HTML
+                -->
+                <div class="create-form">
+                    <h2>Nuevo post</h2>
+                    <input v-model="newTitle" type="text" placeholder="Título del post...">
+                    <textarea v-model="newBody" placeholder="¿Qué estás pensando?"></textarea>
+                    <button class="btn btn-primary" @click="handleCreate" :disabled="creating">
+                        {{ creating ? 'Publicando…' : 'Publicar' }}
+                    </button>
+                </div>
+
+                <!-- Estados de carga y error — ya implementados.
+                     v-if / v-else-if / v-else funcionan igual que un if-else normal. -->
+                <div v-if="loading" class="spinner">Cargando posts…</div>
+                <div v-else-if="error" class="error-msg">⚠ {{ error }}</div>
+                <div v-else-if="filteredPosts.length === 0 && search" class="empty-msg">
+                    No hay resultados para "{{ search }}".
+                </div>
+                <div v-else-if="filteredPosts.length === 0" class="empty-msg">No hay posts para mostrar.</div>
+
+                <!--
+                  TODO 1 — Listar los posts.
+          
+                  Sustituye este comentario por un <div v-else> que contenga:
+          
+                    <div class="post-card" v-for="post in filteredPosts" :key="post.id">
+                      ...
+                    </div>
+          
+                  Usa filteredPosts (no posts directamente) para que el buscador funcione.
+                  v-for recorre el array y crea una tarjeta por cada elemento.
+                  :key ayuda a Vue a identificar cada tarjeta de forma única.
+          
+                  Dentro de cada tarjeta, muestra usando {{ }}:
+                    - El nombre del usuario:  getUserName(post.userId)
+                    - El título:              post.title
+                    - El cuerpo:              truncate(post.body)
+                    - Botón Editar  con @click="startEdit(post)"
+                    - Botón Eliminar con @click="handleDelete(post)"
+          
+                  Compara con vanilla.js: aquí NO hay renderPost() ni bucle manual.
+                  Vue construye y actualiza el DOM cada vez que cambia filteredPosts.
+                -->
+                <!--
+                  TODO 2 — Formulario de edición inline.
+          
+                  Dentro del v-for, usa v-if / v-else para alternar entre
+                  el modo vista y el modo edición según editingId:
+          
+                    <template v-if="editingId !== post.id">
+                      ... modo vista (del TODO 1) ...
+                    </template>
+          
+                    <template v-else>
+                      <input      class="edit-input" v-model="editTitle">
+                      <textarea ...></textarea>
+                      <button ...>Guardar</button>
+                      <button ...>Cancelar</button>
+                    </template>
+          
+                  Cuando editingId cambie, Vue cambiará automáticamente qué template
+                  se muestra. En vanilla había que reemplazar el innerHTML a mano.
+                -->
+                <div v-else>
+                    <div class="post-card" v-for="post in filteredPosts" :key="post.id">
+                        <template v-if="editingId !== post.id">
+                            <p>{{getUserName(post.userId)}}</p>
+                            <p>{{post.title}}</p>
+                            <p>{{truncate(post.body)}}</p>
+                            <button @click="startEdit(post)">Editar</button>
+                            <button @click="handleDelete(post)">Eliminar</button>
+                        </template>
+                        <template v-else>
+                            <input class="edit-input" v-model="editTitle">
+                            <textarea class="edit-input" v-model="editBody"></textarea>
+                            <button @click="handleSave(post)">Guardar</button>
+                            <button @click="cancelEdit">Cancelar</button>
+                        </template>
+                    </div>
+                </div>
+
+
+
+
+
+                <div class="toast" v-if="toastMsg">{{ toastMsg }}</div>
+            </main>
+        </div>
+
+        <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+        <script src="resources/js/api.js"></script>
+        <script>
+const {createApp, ref, computed} = Vue;
+
+createApp({
+    setup() {
+
+        // ── Estado reactivo ───────────────────────────────────────────────
+        //
+        // ref() convierte un valor normal en reactivo.
+        // Cuando cambias variable.value, Vue detecta el cambio y actualiza
+        // el HTML automáticamente, sin que tengas que tocar el DOM.
+        //
+        const posts = ref([]);     // array de posts cargados de la API
+        const users = ref({});     // mapa userId → username
+        const loading = ref(false);  // controla el spinner de carga
+        const error = ref('');     // mensaje de error (vacío = sin error)
+        const creating = ref(false);  // true mientras se envía el formulario
+        const toastMsg = ref('');     // mensaje del toast (vacío = oculto)
+        const search = ref('');     // texto del buscador (enlazado con v-model)
+
+        // Variables del formulario de creación (enlazadas con v-model)
+        const newTitle = ref('');
+        const newBody = ref('');
+
+        // Variables del formulario de edición
+        // editingId almacena el id del post en edición; null significa ninguno
+        const editingId = ref(null);
+        const editTitle = ref('');
+        const editBody = ref('');
+
+        // ── TODO — Computed: lista filtrada de posts ──────────────────────
+        //
+        // computed() define un valor que se recalcula automáticamente cada vez
+        // que cambian las variables reactivas que usa dentro.
+        // En este caso, cuando el usuario escribe en el buscador (search cambia),
+        // filteredPosts se recalcula solo, sin event listeners ni llamadas manuales.
+        //
+        // Implementa filteredPosts para que devuelva todos los posts si search
+        // está vacío, o solo los que contengan search.value en su título si no.
+        //
+        const filteredPosts = computed(() => {
+            if (search.value === '') { //search vacío -> devuelvo todos los posts
+                return posts.value;
+            }
+            //search no vacío -> solo los que contengan search.value en el titulo
+            return post.value.filter(post => post.title.toLowerCase().includes(search.value.toLowerCase()));
+        });
+
+        // ── Utilidades — ya implementadas ─────────────────────────────────
+        function truncate(text, max = 100) {
+            return text.length > max ? text.slice(0, max) + '…' : text;
+        }
+
+        function getUserName(userId) {
+            return users.value[userId] || `Usuario ${userId}`;
+        }
+
+        function showToast(message) {
+            toastMsg.value = message;
+            setTimeout(() => {
+                toastMsg.value = '';
+            }, 2500);
+        }
+
+        // ── Carga inicial — ya implementada ───────────────────────────────
+        async function load() {
+            loading.value = true;
+            try {
+                const [postsData, usersData] = await Promise.all([getPosts(20), getUsers()]);
+                usersData.forEach(u => {
+                    users.value[u.id] = u.username;
+                });
+                posts.value = postsData;
+            } catch (err) {
+                error.value = 'No se pudieron cargar los posts.';
+                console.error(err);
+            } finally {
+                loading.value = false;
+            }
+        }
+
+        // ── DADO: Crear post ──────────────────────────────────────────────
+        //
+        // REACTIVIDAD EN ACCIÓN:
+        // posts.value.unshift(created) añade el post al array y Vue repinta
+        // la lista sola. En vanilla.js había que llamar renderPost() e
+        // insertBefore() manualmente. Aquí no tocamos el DOM en ningún momento.
+        //
+        async function handleCreate() {
+            const title = newTitle.value.trim();
+            const body = newBody.value.trim();
+            if (!title || !body) {
+                showToast('Completa título y contenido');
+                return;
+            }
+            creating.value = true;
+            try {
+                const created = await createPost({title, body, userId: 1});
+                posts.value.unshift(created);  // ← Vue actualiza la lista automáticamente
+                newTitle.value = '';
+                newBody.value = '';
+                showToast('Post publicado');
+            } catch (err) {
+                showToast('Error al publicar: ' + err.message);
+            } finally {
+                creating.value = false;
+            }
+        }
+
+        // ── TODO 3: Activar modo edición ────────────────────────────────────
+        function startEdit(post) {
+            editTitle.value = post.title;
+            editBody.value  = post.body;
+            editingId.value = post.id;
+        }
+
+        // ── TODO 4: Cancelar edición ────────────────────────────────────────
+        //
+        // REACTIVIDAD EN ACCIÓN:
+        // Una sola línea devuelve la tarjeta al modo vista.
+        // ¿Qué teníamos que hacer en vanilla.js para volver a pintar la carta original?
+        //
+        function cancelEdit() {
+            editingId.value = null;
+        }
+
+        // ── TODO 5 — Guardar los cambios del post editado ─────────────────
+        async function handleSave(post) {
+            // TODO: Validar que editTitle.value y editBody.value no están vacíos.
+            const titulo = editTitle.value;
+            const cuerpo = editBody.value;
+            if(!titulo || !cuerpo){
+                showToast('No hay título ni body');
+                return;
+            }
+            // TODO: Llamar a updatePost(post.id, { ..., ..., etc }) de api.js.
+            await updatePost(post.id, {id: post.id, title: titulo, body: cuerpo, userId: post.userId});
+            // TODO: Actualizar post.title y post.body con los nuevos valores.
+            // CLAVE: no hay que reconstruir ninguna tarjeta ni hacer replaceWith().
+            post.title = titulo;
+            post.body = cuerpo;
+            // TODO: Salir del modo edición
+            editingId.value = null;
+
+            // TODO: Mostrar confirmación con showToast().
+            showToast('Post guardado');
+        }
+
+        // ── TODO 4 — Eliminar un post ─────────────────────────────────────
+        async function handleDelete(post) {
+            // TODO: Pedir confirmación con confirm().
+            const confirmar = confirm('¿Eliminar?');
+            if(!confirmar){
+                return;
+            }
+
+            // TODO: Llamar al api para eliminar.
+            await deletePost(post.id);
+            
+            
+            // ¿Habrá que buscar la tarjeta en el DOM y llamar a card.remove()?
+            // No, hay que actualizar el estado reactivo. Vue detecta el cambio y actualiza la interfaz eliminando la tarjeta.
+            //Recorro el array post.value y me quedo solo con los posts con id distinto al eliminado. Como posts es reactivo, Vue detecta y elimina la tarjeta del DOM sin el uso de card.remove().
+            posts.value = posts.value.filter(p => p.id !== post.id);
+            // TODO: Mostrar confirmación con showToast().
+            showToast('Post borrado');
+        }
+
+        load();
+
+        // Todo lo que se devuelva aquí queda disponible en el template HTML de arriba.
+        // Si usas una variable o función en el HTML y no la devuelves aquí, Vue no la verá.
+        // TODO: Añade al return las variables y funciones que necesites en tus TODOs
+        //       (pista: editingId, getUserName, filteredPosts y search faltan).
+        return {
+            posts, loading, error, creating, toastMsg,
+            newTitle, newBody,
+            editTitle, editBody,editingId,
+            search,
+            filteredPosts,
+            truncate, getUserName,
+            handleCreate, startEdit, cancelEdit, handleSave, handleDelete
+        };
+    }
+}).mount('#app');
+        </script>
+    </body>
+</html>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Context path="">
+    <Resource
+        auth="Container"
+        driverClassName="com.mysql.cj.jdbc.Driver"
+        maxIdle="30"
+        maxWaitMillis="10000"
+        maxtotal="100"
+        name="jdbc/minitwitter"
+        password="admin"
+        type="javax.sql.DataSource"
+        url="jdbc:mysql://localhost:3306/minitwitter"
+        username="admin"/>
+</Context>
